@@ -1,0 +1,342 @@
+# Overlay Lock Native Windows (C# WinForms)
+
+Aplikasi overlay fullscreen native Windows.
+
+Fitur:
+
+* Fullscreen overlay
+* Always on top
+* Membaca jadwal dari TXT
+* Jadwal tanggal dan hari
+* Auto hide saat jam akses
+* Auto show di luar jam akses
+* Tanpa aplikasi tambahan setelah di-build
+* Bisa dijadikan single EXE
+
+---
+
+# 1. Install
+
+Install:
+
+* Visual Studio Community
+* .NET Desktop Development
+
+Website:
+[https://visualstudio.microsoft.com/vs/community/](https://visualstudio.microsoft.com/vs/community/)
+
+---
+
+# 2. Buat Project
+
+Buat project:
+
+```text
+Windows Forms App
+```
+
+Nama:
+
+```text
+OverlayLock
+```
+
+---
+
+# 3. Ganti Isi Form1.cs
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace OverlayLock
+{
+    public partial class Form1 : Form
+    {
+        private Timer timer;
+        private string jadwalFile;
+
+        [DllImport("user32.dll")]
+        private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+        [DllImport("user32.dll")]
+        private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+        const int MOD_ALT = 0x1;
+        const int MOD_WIN = 0x8;
+
+        const int WM_HOTKEY = 0x0312;
+
+        public Form1()
+        {
+            InitializeComponent();
+
+            jadwalFile = Path.Combine(Application.StartupPath, "jadwal.txt");
+
+            FormBorderStyle = FormBorderStyle.None;
+            WindowState = FormWindowState.Maximized;
+            TopMost = true;
+            ShowInTaskbar = false;
+            BackColor = Color.Black;
+
+            Label lbl = new Label();
+            lbl.Text = "KOMPUTER TIDAK DAPAT DIGUNAKAN";
+            lbl.ForeColor = Color.White;
+            lbl.Font = new Font("Arial", 32, FontStyle.Bold);
+            lbl.Dock = DockStyle.Fill;
+            lbl.TextAlign = ContentAlignment.MiddleCenter;
+
+            Controls.Add(lbl);
+
+            timer = new Timer();
+            timer.Interval = 5000;
+            timer.Tick += Timer_Tick;
+            timer.Start();
+
+            UpdateOverlay();
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+
+            RegisterHotKey(this.Handle, 1, MOD_ALT, (uint)Keys.F4);
+            RegisterHotKey(this.Handle, 2, MOD_ALT, (uint)Keys.Tab);
+            RegisterHotKey(this.Handle, 3, MOD_WIN, (uint)Keys.LWin);
+            RegisterHotKey(this.Handle, 4, MOD_WIN, (uint)Keys.RWin);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WM_HOTKEY)
+            {
+                return;
+            }
+
+            base.WndProc(ref m);
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            e.Cancel = true;
+        }
+
+        private void Timer_Tick(object sender, EventArgs e)
+        {
+            UpdateOverlay();
+        }
+
+        private void UpdateOverlay()
+        {
+            if (BolehAkses())
+            {
+                Hide();
+            }
+            else
+            {
+                Show();
+                TopMost = true;
+                WindowState = FormWindowState.Maximized;
+            }
+        }
+
+        private bool BolehAkses()
+        {
+            if (!File.Exists(jadwalFile))
+                return false;
+
+            var lines = File.ReadAllLines(jadwalFile);
+
+            DateTime now = DateTime.Now;
+            string hari = HariIndonesia(now.DayOfWeek);
+
+            foreach (var raw in lines)
+            {
+                string line = raw.Trim();
+
+                if (line == "" || line.StartsWith("#"))
+                    continue;
+
+                string[] p = line.Split(' ');
+
+                if (p.Length != 3)
+                    continue;
+
+                string target = p[0];
+                string start = p[1];
+                string end = p[2];
+
+                if (target == now.ToString("yyyyMMdd") ||
+                    target.Equals(hari, StringComparison.OrdinalIgnoreCase))
+                {
+                    int startTime = int.Parse(start);
+                    int endTime = int.Parse(end);
+                    int currentTime = int.Parse(now.ToString("HHmm"));
+
+                    if (currentTime >= startTime && currentTime <= endTime)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private string HariIndonesia(DayOfWeek d)
+        {
+            switch (d)
+            {
+                case DayOfWeek.Monday:
+                    return "Senin";
+                case DayOfWeek.Tuesday:
+                    return "Selasa";
+                case DayOfWeek.Wednesday:
+                    return "Rabu";
+                case DayOfWeek.Thursday:
+                    return "Kamis";
+                case DayOfWeek.Friday:
+                    return "Jumat";
+                case DayOfWeek.Saturday:
+                    return "Sabtu";
+                default:
+                    return "Minggu";
+            }
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == (Keys.Alt | Keys.F4))
+                return true;
+
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            UnregisterHotKey(this.Handle, 1);
+            UnregisterHotKey(this.Handle, 2);
+            UnregisterHotKey(this.Handle, 3);
+            UnregisterHotKey(this.Handle, 4);
+
+            base.Dispose(disposing);
+        }
+    }
+}
+```
+
+---
+
+# 4. Program.cs
+
+```csharp
+using System;
+using System.Windows.Forms;
+
+namespace OverlayLock
+{
+    internal static class Program
+    {
+        [STAThread]
+        static void Main()
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new Form1());
+        }
+    }
+}
+```
+
+---
+
+# 5. jadwal.txt
+
+Simpan di folder EXE.
+
+Contoh:
+
+```text
+# FORMAT
+# YYYYMMDD HHMM HHMM
+# HARI HHMM HHMM
+
+20260520 0700 1500
+20260521 0800 1200
+
+Senin 0700 1600
+Selasa 0700 1600
+Rabu 0700 1600
+Kamis 0700 1600
+Jumat 0700 1100
+```
+
+---
+
+# 6. Publish Menjadi Single EXE
+
+Buka terminal Visual Studio:
+
+```bash
+ dotnet publish -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true
+```
+
+Hasil EXE:
+
+```text
+bin\Release\net8.0-windows\win-x64\publish
+```
+
+---
+
+# 7. Auto Start Saat Windows Menyala
+
+Tekan:
+
+```text
+WIN + R
+```
+
+Ketik:
+
+```text
+shell:startup
+```
+
+Masukkan shortcut EXE.
+
+---
+
+# 8. Agar Lebih Sulit Ditutup
+
+Tambahan yang bisa dilakukan:
+
+* Disable Task Manager
+* Run as Administrator
+* Watchdog process
+* Hide taskbar
+* Multi monitor overlay
+* Shell replacement
+
+---
+
+# 9. Catatan
+
+Yang masih bisa bypass:
+
+* Safe mode
+* Boot USB
+* Admin lain
+* Ctrl+Alt+Del tertentu
+
+Untuk keamanan ekstrem perlu:
+
+* Windows Service
+* Kiosk mode
+* Assigned Access
+* Shell replacement

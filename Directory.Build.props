@@ -1,0 +1,8 @@
+<Project>
+  <!-- Redirect obj/ and bin/ keluar dari Google Drive ke TEMP lokal -->
+  <!-- Ini diperlukan agar MSBuild tidak gagal saat create apphost.exe -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(TEMP)\OverlayLock\obj\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(TEMP)\OverlayLock\bin\</BaseOutputPath>
+  </PropertyGroup>
+</Project>
